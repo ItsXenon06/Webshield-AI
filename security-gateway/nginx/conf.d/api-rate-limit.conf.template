@@ -1,0 +1,2 @@
+# Coarse per-IP API limit; the backend applies stricter account-aware bot rules.
+limit_req_zone $binary_remote_addr zone=api_per_ip:10m rate=30r/m;

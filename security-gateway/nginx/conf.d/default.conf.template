@@ -1,0 +1,38 @@
+server_tokens ${SERVER_TOKENS};
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+server {
+    listen ${PORT} default_server;
+    server_name ${SERVER_NAME};
+
+    # Internal event ingestion must only be reachable over the Docker network.
+    location ^~ /internal/ {
+        return 404;
+    }
+
+    # Public API calls go to FastAPI. Keep the URI and auth header intact.
+    location /api/ {
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header Authorization $http_authorization;
+        limit_req zone=api_per_ip;
+        limit_req_status 429;
+        proxy_pass http://backend:8000;
+    }
+
+    # The frontend container serves the React application.
+    location / {
+        include includes/cors.conf;
+        include includes/proxy_backend.conf;
+        index index.html index.htm;
+        root /usr/share/nginx/html;
+    }
+
+    include includes/location_common.conf;
+}
