@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import AuthError, require_student
 from app.database.connection import get_db
 from app.models import Course, Registration, User
+from app.services.bot_detection import check_registration
 from app.schemas.course import MyRegistrations, Receipt, RegisterRequest
 
 router = APIRouter(prefix="/api/registrations", tags=["Registrations"])
@@ -13,10 +14,12 @@ router = APIRouter(prefix="/api/registrations", tags=["Registrations"])
 @router.post("", status_code=201, response_model=Receipt)
 def register(
     data: RegisterRequest,
+    request: Request,
     student: User = Depends(require_student),
     db: Session = Depends(get_db),
 ):
-    # current_session đã commit last_active. Bắt đầu giao dịch riêng cho sĩ số.
+    ip = request.client.host if request.client else 'unknown'
+    check_registration(db, student, data.course_id, ip)
     with db.begin():
         course = db.get(Course, data.course_id, with_for_update=True)
         if course is None:

@@ -6,6 +6,7 @@ from threading import Barrier
 
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.schema import CreateSchema, DropSchema
+from starlette.requests import Request
 
 
 def main():
@@ -49,7 +50,11 @@ def main():
                 with SessionLocal() as db:
                     gate.wait()
                     try:
-                        register(RegisterRequest(course_id=course_id), student, db)
+                        request = Request({"type": "http", "client": ("192.0.2.3", 8000)})
+                        register(
+                            data=RegisterRequest(course_id=course_id),
+                            request=request, student=student, db=db,
+                        )
                         return "accepted"
                     except AuthError as exc:
                         if exc.status != 409 or "hết chỗ" not in str(exc):
