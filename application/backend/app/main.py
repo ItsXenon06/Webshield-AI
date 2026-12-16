@@ -12,8 +12,9 @@ from app.core.dependencies import AuthError, auth_error_handler
 from app.database.connection import engine, Base
 from app.api.auth import router as auth_router
 from app.api.courses import router as courses_router
-
 from app.api.registrations import router as registrations_router
+
+from app.api.events import router as events_router
 
 import app.models
 
@@ -47,6 +48,7 @@ app.add_exception_handler(AuthError, auth_error_handler)
 app.include_router(auth_router)
 app.include_router(courses_router)
 app.include_router(registrations_router)
+app.include_router(events_router)
 
 
 # Xử lý lỗi dữ liệu đầu vào

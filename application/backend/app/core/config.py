@@ -10,6 +10,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 class Settings(BaseSettings):
     DATABASE_URL: str
     ENABLE_DOCS: bool = True
+    GATEWAY_KEY: SecretStr | None = Field(default=None, min_length=32)
 
     SECRET_KEY: SecretStr = Field(min_length=32)
 
