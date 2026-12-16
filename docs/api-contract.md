@@ -49,6 +49,17 @@ Tài liệu này là thỏa thuận giữa SV1 (Frontend), SV2 (Backend) và SV3
 
 ## 1. Xác thực
 
+### POST `/api/auth/register` (công khai – chỉ tạo student)
+Tạo tài khoản sinh viên và đăng nhập ngay sau khi tạo thành công. Client không được chọn vai trò; mọi tài khoản đăng ký công khai có role `student`.
+
+Request:
+```json
+{ "username": "student02", "full_name": "Nguyễn Văn B", "password": "a-long-password" }
+```
+Yêu cầu: tên đăng nhập 3–50 ký tự (`A-Z`, `a-z`, `0-9`, `_`, `.`, `-`); mật khẩu 8–128 ký tự; họ tên 2–100 ký tự.
+Response `201`: cùng cấu trúc với đăng nhập, gồm `access_token`, `expires_in`, `session_id` và `user` có role `student`.
+Lỗi: `409 CONFLICT` nếu tên đăng nhập đã tồn tại; `422` nếu dữ liệu không hợp lệ.
+
 ### POST `/api/auth/login` (công khai)
 Request:
 ```json
@@ -99,11 +110,29 @@ Response 201:
 ```json
 { "id": 55, "course_id": 1, "registered_at": "2026-12-14T09:30:01Z" }
 ```
-Lỗi: 409 (trùng hoặc hết chỗ), 429 `TOO_MANY_REQUESTS` hoặc `CHALLENGE_REQUIRED` (nghi bot), 403 `BLOCKED`.
-Ghi chú: đây là endpoint chính mà bot tấn công; backend chạy bot detection tại đây.
+Response 202 khi học phần đầy hoặc đã có người chờ:
+```json
+{ "status": "queued", "waitlist_id": 12, "course_id": 1, "position": 2 }
+```
+Hàng đợi được xếp FIFO theo thời điểm server nhận yêu cầu của từng sinh viên đã xác thực. Khi có chỗ trống, backend tự chuyển sinh viên đầu hàng đợi vào lớp. Nếu sinh viên được chuyển trong lúc gửi lại yêu cầu, response 200 báo `status: "registered"`.
+Lỗi: 409 nếu đã đăng ký; 429 `TOO_MANY_REQUESTS` hoặc `CHALLENGE_REQUIRED` (nghi bot), 403 `BLOCKED`.
+Ghi chú: đây là endpoint chính mà bot tấn công; backend chạy bot detection tại đây. Khóa hàng theo course bảo đảm các lần đăng ký đồng thời tuân theo thứ tự hàng đợi.
+
+### POST `/api/challenge/verify`
+Request: `{ "selected_ids": [1, 4] }` (xác minh CAPTCHA mô phỏng sau khi nhận `429 CHALLENGE_REQUIRED`).
+Response 200: `{ "message": "ok", "verified": true }` (xóa bộ đếm burst tạm thời cho phiên hiện tại).
 
 ### GET `/api/registrations/me`
 Response 200: `{ "items": [ { "id": 55, "course": { ... }, "registered_at": "..." } ] }`
+
+### GET `/api/registrations/waitlist/me`
+Trả về các hàng đợi của sinh viên hiện tại, theo thứ tự xếp hàng:
+```json
+{ "items": [ { "id": 12, "course": { ... }, "queued_at": "...", "position": 2 } ] }
+```
+
+### DELETE `/api/registrations/waitlist/{id}`
+Hủy yêu cầu chờ của chính sinh viên đó. Response 200: `{ "message": "removed" }`. Không thể hủy hàng đợi của người khác.
 
 ### DELETE `/api/registrations/{id}`
 Response 200: `{ "message": "ok" }`
@@ -177,6 +206,14 @@ Response 200:
   "by_type": { "sqli": 40, "xss": 25, "brute_force": 60, "bot": 120, "other": 5 }
 }
 ```
+`range`:
+- `allowed`: số request `/api/*` thành công (`< 400`) được Gateway chuyển tới Backend, ngoại trừ `/api/admin/*`, `/api/health` và Swagger. Middleware ghi mỗi request một lần; nếu có quyết định an ninh cùng `X-Request-ID`, sự kiện đó thay thế bản ghi allowed chung.
+- `suspicious`: tổng sự kiện `action IN ("detected", "delayed", "challenged")`.
+- `blocked`: số sự kiện `action == "blocked"`.
+- `total_requests`: `allowed + suspicious + blocked`.
+- `by_type`: đếm các sự kiện bất thường theo 5 nhóm (`rate_limit` gộp vào `other`).
+
+Rate-limit, đăng nhập thất bại và hành vi đăng ký dùng cửa sổ thời gian lưu trong PostgreSQL, nên trạng thái được chia sẻ giữa các Backend worker và tồn tại qua lần khởi động lại. Thời gian lưu cửa sổ là 24 giờ; challenge grant hết hạn sau 120 giây.
 
 ### GET `/api/admin/stats/timeseries`
 Query: `?range=1h|24h|7d&interval=1m|5m|1h`
@@ -249,6 +286,7 @@ Response 200: `{ "message": "ok" }`.
 }
 ```
 `mode`: `detection_only` hoặc `blocking`.
+Lưu ý: cấu hình được lưu bền vững trong bảng `security_settings` và có hiệu lực ngay tại Backend Risk Engine (`rate_limit_per_minute` động, ngưỡng delay/challenge/block, chế độ blocking/detection_only). Nginx Gateway giữ ngưỡng bảo vệ DDoS tĩnh (`120r/m`, `burst=45 nodelay`) để các đợt burst mô phỏng bot vẫn đi tới Backend chấm điểm.
 
 ---
 

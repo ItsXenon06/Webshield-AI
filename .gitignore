@@ -7,4 +7,5 @@ __pycache__/
 .vscode/
 security-gateway/logs/*
 !security-gateway/logs/.gitkeep
+cloud-deployment/certs/
 .idea/
