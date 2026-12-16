@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
-from app.database.connection import SessionLocal, engine
+from app.database.connection import SessionLocal
 from app.models import Alert, Course, LoginHistory, SecurityEvent, User
 
 
@@ -89,12 +89,10 @@ def seed(db, hash_password):
     return {model.__tablename__: db.scalar(select(func.count()).select_from(model))
             for model in (User, Course, LoginHistory, SecurityEvent, Alert)}
 
-
 if __name__ == "__main__":
     from argon2 import PasswordHasher
 
-    if (engine.url.host, engine.url.port, engine.url.database) != ("127.0.0.1", 5433, "webshield_db"):
-        raise SystemExit("Chỉ chạy trên database dev 127.0.0.1:5433/webshield_db.")
     with SessionLocal.begin() as db:
         counts = seed(db, PasswordHasher().hash)
+
     print("Seed OK", counts)
