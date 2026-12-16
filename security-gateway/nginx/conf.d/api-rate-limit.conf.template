@@ -1,2 +1,5 @@
-# Coarse per-IP API limit; the backend applies stricter account-aware bot rules.
-limit_req_zone $binary_remote_addr zone=api_per_ip:10m rate=30r/m;
+# Coarse per-IP API limit with burst so parallel page loads and bot scoring demos reach the backend.
+limit_req_zone $binary_remote_addr zone=api_per_ip:10m rate=120r/m;
+
+log_format webshield_api escape=json
+  '{"timestamp":"$time_iso8601","client_ip":"$remote_addr","method":"$request_method","path":"$uri","status":$status,"user_agent":"$http_user_agent","request_id":"$request_id"}';
