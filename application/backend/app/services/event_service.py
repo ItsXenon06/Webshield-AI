@@ -3,6 +3,7 @@ import re
 
 from app.models import SecurityEvent
 from app.schemas.event import GatewayEvent
+from app.services.risk_scoring import score_gateway
 
 
 def event_type(data: GatewayEvent) -> str:
@@ -18,17 +19,12 @@ def event_type(data: GatewayEvent) -> str:
 
 def build_event(data: GatewayEvent) -> SecurityEvent:
     kind = event_type(data)
-    # Điểm minh họa P1. Đây là log của Gateway, không tự tạo lệnh chặn.
-    score = {"allowed": 0, "detected": 50, "blocked": 80}[data.action]
-    reasons = [{"rule": data.action, "points": score, "detail": "Hành động Gateway"}]
-    if kind in {"sqli", "xss", "bot"}:
-        score += 10
-        reasons.append({"rule": kind, "points": 10, "detail": "Phân loại từ rule_id"})
+    risk = score_gateway(data.action, kind)
     return SecurityEvent(
         time=data.timestamp.astimezone(timezone.utc), ip=str(data.client_ip),
         source="gateway", type=kind, action=data.action, method=data.method,
         path=data.path.split("?", 1)[0], status=data.status, request_id=data.request_id,
         rule_id=data.rule_id, rule_msg=data.rule_msg, user_agent=data.user_agent,
-        risk_score=score, reasons=reasons,
-        severity="high" if score >= 70 else "medium" if score >= 40 else "low",
+        risk_score=risk.score, reasons=risk.reasons,
+        severity=risk.severity, recommendation=risk.recommendation,
     )

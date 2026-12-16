@@ -7,12 +7,14 @@ from sqlalchemy import select
 
 from app.core.dependencies import AuthError
 from app.models import SecurityEvent, User
+from app.services.risk_scoring import score_registration
 from app.models.registration_activity import RegistrationActivity
 
 
 WINDOW_MS = 10_000
 COOLDOWN_SECONDS = 10
 MAX_ATTEMPTS = 12
+REGISTRATION_LIMIT_SCORE = 70
 
 
 def detect(attempts):
@@ -21,20 +23,20 @@ def detect(attempts):
     repeated = max(Counter(course for _, course in attempts).values(), default=0)
     reasons = []
 
-    def add(rule, points, detail):
-        reasons.append(dict(rule=rule, points=points, detail=detail))
+    def add(rule, detail):
+        reasons.append(dict(rule=rule, detail=detail))
 
     if count >= 8:
-        add("high_request_rate", 40, f"{count} lần đăng ký trong 10 giây")
+        add("high_request_rate", f"{count} lần đăng ký trong 10 giây")
     if repeated >= 5:
-        add("repeated_course", 30, f"{repeated} lần đăng ký cùng học phần")
+        add("repeated_course", f"{repeated} lần đăng ký cùng học phần")
     if count >= 6:
         times = [t for t, _ in attempts[-6:]]
         gaps = [b - a for a, b in zip(times, times[1:])]
         if max(gaps) <= 1000 and pstdev(gaps) <= 50:
-            add("regular_interval", 30, "6 lần liên tiếp cách đều, độ lệch chuẩn tối đa 50 ms")
+            add("regular_interval", "6 lần liên tiếp cách đều, độ lệch chuẩn tối đa 50 ms")
     if count >= MAX_ATTEMPTS:
-        add("burst_limit", 30, "Đạt giới hạn 12 lần đăng ký trong 10 giây")
+        add("burst_limit", "Đạt giới hạn 12 lần đăng ký trong 10 giây")
     return reasons
 
 
@@ -55,9 +57,8 @@ def check_registration(db, student, course_id, ip):
 
         recent = [[t, c] for t, c in state.attempts if now_ms - WINDOW_MS < t <= now_ms]
         recent.append([now_ms, course_id])
-        reasons = detect(recent)
-        score = min(100, sum(r["points"] for r in reasons))
-        limited = score >= 70
+        risk = score_registration(detect(recent))
+        limited = risk.score >= REGISTRATION_LIMIT_SCORE
         # Chỉ ghi một sự kiện khi bắt đầu thời gian chờ.
         if limited:
             state.attempts = []
@@ -66,10 +67,10 @@ def check_registration(db, student, course_id, ip):
                 time=now, username=student.username, ip=ip,
                 method="POST", path="/api/registrations", status=429,
                 type="bot", action="blocked", source="backend",
-                risk_score=score, severity="high", reasons=reasons,
+                risk_score=risk.score, severity=risk.severity, reasons=risk.reasons,
                 rule_id="registration_behavior",
                 rule_msg="Nghi ngờ đăng ký tự động, tạm từ chối yêu cầu",
-                recommendation="Kiểm tra lịch sử đăng ký trước khi xử lý tài khoản.",
+                recommendation=risk.recommendation,
             ))
         else:
             state.attempts = recent
