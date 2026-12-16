@@ -1,11 +1,16 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
+from app.core.dependencies import AuthError, auth_error_handler
 from app.database.connection import engine, Base
+from app.api.auth import router as auth_router
 
 import app.models
 
@@ -34,6 +39,27 @@ app = FastAPI(
 )
 
 
+# Đăng ký Authentication Router
+app.add_exception_handler(AuthError, auth_error_handler)
+app.include_router(auth_router)
+
+
+# Xử lý lỗi dữ liệu đầu vào
+@app.exception_handler(RequestValidationError)
+async def invalid_request(
+    request: Request,
+    exc: RequestValidationError
+):
+    return JSONResponse(
+        {
+            "error": "BAD_REQUEST",
+            "message": "Dữ liệu không hợp lệ"
+        },
+        status_code=400
+    )
+
+
+# Health Check
 @app.get("/api/health", tags=["System"])
 def health_check():
     try:
