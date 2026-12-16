@@ -1,10 +1,34 @@
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
+
+# Dependencies and build outputs
 node_modules/
 dist/
-__pycache__/
-*.pyc
-.venv/
+
+# Python environments and cache
+**/.venv/
+**/__pycache__/
+*.py[cod]
+
+# IDE settings
 .vscode/
+.idea/
+
+# Runtime logs
 security-gateway/logs/*
 !security-gateway/logs/.gitkeep
-.idea/
+
+# Generated reports and output
+security-gateway/log-adapter/output/*.json
+security-gateway/bot-detection/bot_detection_report.json
+
+# Local test files
+/g9-body-11mb.bin
+
+# Private keys
+**/*_key.pem
+**/*-key.pem
+**/privkey.pem
+**/*.key
