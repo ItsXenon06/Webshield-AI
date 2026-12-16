@@ -16,6 +16,7 @@ from app.api.registrations import router as registrations_router
 
 from app.api.events import router as events_router
 from app.api.me import router as me_router
+from app.api.admin import router as admin_router
 
 import app.models
 
@@ -51,6 +52,7 @@ app.include_router(courses_router)
 app.include_router(registrations_router)
 app.include_router(events_router)
 app.include_router(me_router)
+app.include_router(admin_router)
 
 
 # Xử lý lỗi dữ liệu đầu vào
